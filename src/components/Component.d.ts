@@ -9,6 +9,31 @@ export interface ComponentState<M extends Model = Model> {
   [key: string]: any;
 }
 
+export type DebouncedFunction<F extends (...args: any[]) => any> =
+  ((...args: Parameters<F>) => void) & {cancel(): void};
+
+export interface ComponentControllerContext<M extends Model = Model> {
+  props: Record<string, any>;
+  element: HTMLElement & ComponentInstance<M>;
+  readonly model: M | undefined;
+  effect(fn: () => void): () => void;
+  watch<T>(
+    getter: () => T,
+    callback: (newValue: T, oldValue: T | undefined) => void,
+    options?: {immediate?: boolean},
+  ): () => void;
+  onCleanup(fn: () => void): () => void;
+  listen(target: EventTarget, event: string, handler: EventListener): EventListener;
+  debounce<F extends (...args: any[]) => any>(fn: F, wait?: number): DebouncedFunction<F>;
+}
+
+export type ComponentController<M extends Model = Model> =
+  | ((context: ComponentControllerContext<M>) => unknown)
+  | {
+      setup(context: ComponentControllerContext<M>): unknown;
+      dispose?(): void;
+    };
+
 export interface ComponentInstance<M extends Model = Model> {
   state: ComponentState<M>; // Reactive state object with typed model
   model?: M; // Direct model access (alternative to state.model)
@@ -16,6 +41,8 @@ export interface ComponentInstance<M extends Model = Model> {
   rendered: Promise<void>;
   refs: Record<string, Element | undefined>;
   context: Record<string, any>;
+  /** Read-only view over declared `static props`, backed by `state`. */
+  props?: Record<string, any>;
 
   connectedCallback(): Promise<void>;
   disconnectedCallback(): Promise<void>;
@@ -33,6 +60,9 @@ export interface ComponentInstance<M extends Model = Model> {
   // Reactive methods
   effect(fn: () => void): () => void;
   watch<T>(getter: () => T, callback: (newValue: T, oldValue: T | undefined) => void, options?: { immediate?: boolean }): () => void;
+
+  /** Attach a controller; it receives props, model and lifecycle helpers. */
+  addController<T = unknown>(controller: ComponentController<M>): T;
 
   // Internal helper method
   _findParentComponent(): HTMLElement | null;

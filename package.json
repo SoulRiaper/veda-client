@@ -6,6 +6,22 @@
   "main": "src/index.js",
   "types": "src/index.d.ts",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./view": {
+      "types": "./src/view/index.d.ts",
+      "default": "./src/view/index.js"
+    },
+    "./view/component": {
+      "types": "./src/view/component.d.ts",
+      "default": "./src/view/component.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "test": "tsc --noEmit && time -p node --expose-gc test",
     "test:unit": "tsc --noEmit && time -p node --expose-gc test --unit",

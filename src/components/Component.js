@@ -8,6 +8,10 @@ import ExpressionParser from './ExpressionParser.js';
 import {effect, untrack} from '../Effect.js';
 import {reactive, toRaw} from '../Reactive.js';
 import {createContextProxy} from './contextLookup.js';
+import {
+  applyDefaults, attributeNameFor, createPropsView, getPropsSchema,
+  normalizePropValue, schemaAttributeNames,
+} from '../view/props.js';
 
 // ============================================================================
 // CONSTANTS
@@ -182,6 +186,9 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
     #eventListeners = [];
     #isReactive = false;
     #holdsSubscription = false;
+    #propsSchema = null;
+    #propSnapshot = null;
+    #controllers = [];
     template;
 
     // ---------- Constructor & Lifecycle ----------
@@ -202,6 +209,12 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
       this.#isReactive = true;
       this.refs = {};
       this.context = createContextProxy(this);
+      const schema = getPropsSchema(this.constructor);
+      if (schema) {
+        this.#propsSchema = schema;
+        applyDefaults(schema, this.state);
+        this.props = createPropsView(this, schema);
+      }
       this.rendered = new Promise((resolve) => { this.#resolveRendered = resolve; });
     }
 
@@ -225,6 +238,7 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
         if (typeof window !== 'undefined' && window.__VEDA_DEVTOOLS_HOOK__) {
           window.__VEDA_DEVTOOLS_HOOK__.trackComponent(this);
         }
+        this._applyAttributeProps();
         await this.populate();
         if (!this.isConnected) return;
         const added = this.added();
@@ -243,6 +257,8 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
         if (typeof window !== 'undefined' && window.__VEDA_DEVTOOLS_HOOK__) {
           window.__VEDA_DEVTOOLS_HOOK__.untrackComponent(this);
         }
+        this.#snapshotProps();
+        this.#disposeControllers();
         this.#cleanupEffects();
         this.#cleanupEventListeners();
         if (this.#holdsSubscription) {
@@ -282,6 +298,69 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
         node.removeEventListener(eventName, handler);
       });
       this.#eventListeners = [];
+    }
+
+    #snapshotProps() {
+      if (!this.#propsSchema) return;
+      this.#propSnapshot = {};
+      for (const key of Object.keys(this.#propsSchema)) {
+        if (Object.hasOwn(this.state, key)) this.#propSnapshot[key] = this.state[key];
+      }
+    }
+
+    #disposeController(controller) {
+      for (const cleanup of controller.cleanups.splice(0)) {
+        try { cleanup(); } catch (error) { console.error('Error in component controller cleanup:', error); }
+      }
+      try { controller.dispose?.(); } catch (error) { console.error('Error disposing component controller:', error); }
+    }
+
+    #disposeControllers() {
+      for (const controller of this.#controllers.splice(0)) this.#disposeController(controller);
+    }
+
+    static get observedAttributes() {
+      const inherited = super.observedAttributes ?? [];
+      const fromSchema = schemaAttributeNames(getPropsSchema(this));
+      return [...new Set([...inherited, ...fromSchema])];
+    }
+
+    attributeChangedCallback(name, oldValue, newValue) {
+      if (!this.#propsSchema || oldValue === newValue) return;
+
+      const key = Object.keys(this.#propsSchema)
+        .find((candidate) => attributeNameFor(this.#propsSchema, candidate) === name);
+      if (!key) return;
+
+      const value = newValue == null ? undefined : newValue;
+      const normalized = normalizePropValue(
+        this.#propsSchema, key, value, 'attribute', this.props ?? this.state, this,
+      );
+
+      if (normalized === undefined) delete this.state[key];
+      else if (!Object.is(this.state[key], normalized)) this.state[key] = normalized;
+    }
+
+    _applyAttributeProps() {
+      if (!this.#propsSchema) return;
+
+      for (const key of Object.keys(this.#propsSchema)) {
+        if (this.state[key] != null) continue;
+
+        if (this.#propSnapshot && Object.hasOwn(this.#propSnapshot, key)) {
+          this.state[key] = this.#propSnapshot[key];
+          continue;
+        }
+
+        const attribute = attributeNameFor(this.#propsSchema, key);
+        const present = attribute != null && this.hasAttribute(attribute);
+        const value = present ? this.getAttribute(attribute) : undefined;
+        const normalized = normalizePropValue(
+          this.#propsSchema, key, value, 'attribute', this.props ?? this.state, this,
+        );
+
+        if (normalized !== undefined) this.state[key] = normalized;
+      }
     }
 
     // ---------- Lifecycle Hooks (override in subclass) ----------
@@ -871,6 +950,78 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
       }, { ...options, component: this });
       this.#effects.push(cleanup);
       return cleanup;
+    }
+
+    /**
+     * Attach a component controller with encapsulated behavior.
+     *
+     * The controller receives `props`, the domain `model` and lifecycle helpers.
+     * It is expected to read those instead of reaching into `this.state`.
+     * Returned `dispose()` or a returned function is called on disconnect.
+     * Register controllers in `added()` when they should be re-created after
+     * reconnect.
+     */
+    addController(controller) {
+      const isObject = controller != null && typeof controller === 'object';
+      const setup = typeof controller === 'function' ? controller : controller?.setup;
+      if (typeof setup !== 'function') {
+        throw new TypeError('Component.addController() expects a function or an object with setup()');
+      }
+
+      const record = {cleanups: [], dispose: null};
+      this.#controllers.push(record);
+      const component = this;
+
+      const context = {
+        props: this.props ?? Object.create(null),
+        element: this,
+        get model() {
+          return component.state?.model ?? undefined;
+        },
+        effect: (fn) => this.effect(fn),
+        watch: (getter, callback, options) => this.watch(getter, callback, options),
+        onCleanup: (fn) => {
+          if (typeof fn !== 'function') return () => {};
+          record.cleanups.push(fn);
+          return fn;
+        },
+        listen: (target, event, handler) => {
+          target.addEventListener(event, handler);
+          record.cleanups.push(() => target.removeEventListener(event, handler));
+          return handler;
+        },
+        debounce: (fn, wait = 0) => {
+          let timer = null;
+          const debounced = (...args) => {
+            if (timer != null) clearTimeout(timer);
+            timer = setTimeout(() => {
+              timer = null;
+              fn(...args);
+            }, wait);
+          };
+          debounced.cancel = () => {
+            if (timer != null) clearTimeout(timer);
+            timer = null;
+          };
+          record.cleanups.push(debounced.cancel);
+          return debounced;
+        },
+      };
+
+      let result;
+      try {
+        result = setup.call(isObject ? controller : undefined, context);
+      } catch (error) {
+        this.#controllers.splice(this.#controllers.indexOf(record), 1);
+        this.#disposeController(record);
+        throw error;
+      }
+
+      if (typeof result === 'function') record.dispose = result;
+      else if (result && typeof result.dispose === 'function') record.dispose = () => result.dispose();
+      else if (isObject && typeof controller.dispose === 'function') record.dispose = () => controller.dispose();
+
+      return result;
     }
 
     #isTransparentParent(el) {

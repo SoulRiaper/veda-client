@@ -1,5 +1,8 @@
 const options = {
-  entryPoints: ['./src/index.js'],
+  entryPoints: {
+    index: './src/index.js',
+    view: './src/view/index.js',
+  },
   minify: true,
   bundle: true,
   sourcemap: true,
