@@ -9,7 +9,7 @@
 const noop = () => {};
 
 /** @param {unknown} value @returns {boolean} */
-export function isController(value) {
+function isController(value) {
   if (typeof value === 'function') return true;
   return value != null
     && typeof value === 'object'
@@ -41,41 +41,17 @@ function createArgs(source) {
     throw new TypeError('addController() args must be an object');
   }
 
-  const target = Object.create(null);
+  const args = Object.create(null);
   for (const key of Object.keys(source)) {
-    Object.defineProperty(target, key, {
+    Object.defineProperty(args, key, {
       enumerable: true,
-      configurable: true,
+      configurable: false,
       get() {
         return readArg(source[key], source);
       },
     });
   }
-
-  return new Proxy(target, {
-    get(object, key, receiver) {
-      if (Reflect.has(object, key)) return Reflect.get(object, key, receiver);
-      return readArg(source[key], source);
-    },
-    set(object, key) {
-      console.warn(`controller args "${String(key)}" are read-only`);
-      return false;
-    },
-    deleteProperty(object, key) {
-      console.warn(`controller args "${String(key)}" are read-only`);
-      return false;
-    },
-    has(object, key) {
-      return Reflect.has(object, key) || key in source;
-    },
-    ownKeys() {
-      return Reflect.ownKeys(source);
-    },
-    getOwnPropertyDescriptor(object, key) {
-      return Reflect.getOwnPropertyDescriptor(object, key)
-        ?? {enumerable: true, configurable: true};
-    },
-  });
+  return Object.freeze(args);
 }
 
 /**
@@ -161,8 +137,6 @@ export function createControllerRuntime(options = {}) {
       result: undefined,
       resultDispose: null,
       definitionDispose: null,
-      context: null,
-      args: controllerArgs,
       cleanups: [],
       listeners: [],
       disposed: false,
@@ -205,7 +179,6 @@ export function createControllerRuntime(options = {}) {
       onCleanup: {value: record.onCleanup, enumerable: true, writable: true, configurable: true},
       listen: {value: record.listen, enumerable: true, writable: true, configurable: true},
     });
-    record.context = context;
 
     records.push(record);
 
@@ -243,14 +216,7 @@ export function createControllerRuntime(options = {}) {
   return {
     add,
     remove,
-    dispose: remove,
     disposeAll,
-    get size() {
-      return records.length;
-    },
-    get controllers() {
-      return records.map((record) => record.controller);
-    },
   };
 }
 

@@ -2,7 +2,6 @@ import Model from '../Model.js';
 import type {
   Controller,
   ControllerArgsOf,
-  ControllerCleanup,
   ControllerReturn,
 } from '../controllers/runtime.js';
 
@@ -47,7 +46,6 @@ export interface ComponentInstance<M extends Model = Model> {
     args?: ControllerArgsOf<T>
   ): ControllerReturn<T> | undefined;
   removeController(controller: unknown): boolean;
-  addCleanup(fn: ControllerCleanup): ControllerCleanup;
 
   // Internal helper method
   _findParentComponent(): HTMLElement | null;

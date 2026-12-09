@@ -922,19 +922,6 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
       return this.#controllers.remove(controller);
     }
 
-    /** Run `fn` on disconnect; the returned function removes it early. */
-    addCleanup(fn) {
-      if (typeof fn !== 'function') return () => {};
-      let done = false;
-      const cleanup = () => {
-        if (done) return;
-        done = true;
-        fn();
-      };
-      this.#effects.push(cleanup);
-      return cleanup;
-    }
-
     #isTransparentParent(el) {
       const tag = el.tagName?.toLowerCase();
       const isAttr = el.getAttribute?.('is');

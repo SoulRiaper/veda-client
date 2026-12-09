@@ -4,7 +4,7 @@ export { default as Subscription } from './Subscription.js';
 export { default as Emitter } from './Emitter.js';
 export { default as Model } from './Model.js';
 export { default as Component, html, safe, raw, reactive, effect } from './components/Component.js';
-export { createControllerRuntime, defineController, isController } from './controllers/runtime.js';
+export { createControllerRuntime, defineController } from './controllers/runtime.js';
 export { compose } from './controllers/composition.js';
 export { computed } from './Reactive.js';
 export { flushEffects, trigger, untrack, pauseTracking, resumeTracking } from './Effect.js';
@@ -37,20 +37,16 @@ export type { ValueData, ValueType, PrimitiveValue } from './Value.js';
 export type { EmitterInstance } from './Emitter.js';
 export type { ModelValue } from './Model.js';
 export type { ComponentInstance } from './components/Component.js';
-export type { ComposeDeclaration, ComposeResult, ComposeValues } from './controllers/composition.js';
+export type { ComposeDeclaration } from './controllers/composition.js';
 export type { Computed } from './Reactive.js';
 export type {
   Controller,
-  ControllerArg,
   ControllerArgs,
-  ControllerArgsInput,
   ControllerArgsOf,
   ControllerCleanup,
   ControllerContext,
-  ControllerCtx,
   ControllerDefinition,
   ControllerInstance,
-  ControllerRecord,
   ControllerResult,
   ControllerReturn,
   ControllerRuntime,

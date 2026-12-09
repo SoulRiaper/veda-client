@@ -13,8 +13,8 @@ const warnReadOnly = (key) => {
  *   const state = reactive({query: '', items: []});
  *   return compose(state, {
  *     values: {
- *       query: () => state.query,
- *       items: () => state.items,
+ *       query: (state) => state.query,
+ *       items: (state) => state.items,
  *     },
  *     computed: {
  *       count() { return state.items.length; },
@@ -49,7 +49,7 @@ export function compose(state, output = {}) {
       configurable: false,
       get() {
         if (disposed) return undefined;
-        return getter.call(facade, internal);
+        return getter(internal);
       },
     });
   }
@@ -90,14 +90,6 @@ export function compose(state, output = {}) {
 
   facade = new Proxy(target, {
     set(object, key) {
-      warnReadOnly(key);
-      return false;
-    },
-    deleteProperty(object, key) {
-      warnReadOnly(key);
-      return false;
-    },
-    defineProperty(object, key) {
       warnReadOnly(key);
       return false;
     },

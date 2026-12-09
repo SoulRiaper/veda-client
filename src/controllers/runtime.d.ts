@@ -5,13 +5,8 @@ import type {Computed} from '../Reactive.js';
 export type ControllerCleanup = () => void;
 export type ControllerArgs = Record<string, any>;
 
-/** An argument may be a value, a reactive getter or a computed value. */
-export type ControllerArg<T> =
-  | T
-  | (() => T)
-  | {readonly value: T};
-
-export type ControllerArgsInput<A> = A extends Record<string, any>
+type ControllerArg<T> = T | (() => T) | {readonly value: T};
+type ControllerArgsInput<A> = A extends Record<string, any>
   ? {[K in keyof A]: ControllerArg<A[K]>}
   : A;
 
@@ -49,16 +44,7 @@ export interface ControllerInstance {
   [key: string]: any;
 }
 
-/** Host context available as the second `setup(args, ctx)` argument. */
-export type ControllerCtx<
-  Props = Record<string, any>,
-  Model = any
-> = ControllerContext<Props, Model>;
-
-export type ControllerResult =
-  | void
-  | ControllerCleanup
-  | (ControllerInstance & { dispose?: () => void });
+export type ControllerResult = void | ControllerCleanup | ControllerInstance;
 
 export type ControllerSetup<
   A = ControllerArgs,
@@ -96,11 +82,9 @@ export type ControllerArgsOf<T> =
       ? ControllerArgsInput<A>
       : ControllerArgs;
 
-export interface ControllerRecord {
+interface ControllerRecord {
   readonly controller: Controller<any, any, any>;
   readonly instance: ControllerInstance | undefined;
-  readonly context: ControllerContext;
-  readonly args: ControllerArgs;
   readonly result: unknown;
   readonly disposed: boolean;
 }
@@ -124,10 +108,7 @@ export interface ControllerRuntime<
     args?: ControllerArgsOf<T>
   ): ControllerReturn<T> | undefined;
   remove(target: unknown): boolean;
-  dispose(target: unknown): boolean;
   disposeAll(): void;
-  readonly size: number;
-  readonly controllers: readonly Controller<any, any, C>[];
 }
 
 export declare function createControllerRuntime<
@@ -137,7 +118,3 @@ export declare function createControllerRuntime<
 export declare function defineController<T extends Controller<any, any, any>>(
   controller: T
 ): T;
-
-export declare function isController(
-  value: unknown
-): value is Controller<any, any, any>;

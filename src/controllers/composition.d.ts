@@ -5,8 +5,6 @@ export type ComposeDeclaration<T = any> =
       options?: {equals?: (a: T, b: T) => boolean};
     };
 
-export type ComposeValues = Record<string, () => any>;
-
 type ComposeValue<D> =
   D extends () => infer R
     ? R
@@ -14,7 +12,7 @@ type ComposeValue<D> =
       ? R
       : never;
 
-type ValueOutput<V extends ComposeValues> = {
+type ValueOutput<V extends Record<string, (state: any) => any>> = {
   readonly [K in keyof V]: ReturnType<V[K]>;
 };
 
@@ -23,13 +21,13 @@ type ComputedOutput<C extends Record<string, ComposeDeclaration>> = {
 };
 
 type ComposeThis<
-  V extends ComposeValues,
+  V extends Record<string, (state: any) => any>,
   C extends Record<string, ComposeDeclaration>,
   A extends Record<string, any>
 > = ValueOutput<V> & ComputedOutput<C> & A;
 
-export type ComposeResult<
-  V extends ComposeValues,
+type ComposeResult<
+  V extends Record<string, (state: any) => any>,
   C extends Record<string, ComposeDeclaration>,
   A extends Record<string, any>
 > = ValueOutput<V> & ComputedOutput<C> & A & {dispose(): void};
@@ -38,16 +36,17 @@ export type ComposeResult<
  * Build a read-only output over private reactive state.
  *
  * Only `values`, `computed` and `actions` are exposed; state keys are not.
+ * Value getters receive the internal state explicitly.
  */
 export declare function compose<
   S extends object,
-  V extends ComposeValues = {},
+  V extends Record<string, (state: S) => any> = {},
   C extends Record<string, ComposeDeclaration> = {},
   A extends Record<string, any> = {}
 >(
   state: S,
   output?: {
-    values?: V & ThisType<ComposeThis<V, C, A>>;
+    values?: V;
     computed?: C & ThisType<ComposeThis<V, C, A>>;
     actions?: A & ThisType<ComposeThis<V, C, A>>;
   }
