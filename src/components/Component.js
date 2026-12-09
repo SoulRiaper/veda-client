@@ -909,9 +909,9 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
     }
 
     /**
-     * Register a controller: a function `(args, ctx) => result` or an object
-     * with `setup(args, ctx)`. Controllers are disposed on disconnect.
-     * Declare reusable ones with `static controllers = [...]`.
+     * Register a controller: a function `(args, ctx) => result`.
+     * Controllers are disposed on disconnect. Declare reusable ones with
+     * `static controllers = [...]`.
      */
     addController(controller, args) {
       return this.#controllers.add(controller, args);

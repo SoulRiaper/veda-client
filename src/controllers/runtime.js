@@ -2,18 +2,15 @@
  * Host-neutral controller runtime.
  *
  * No imports on purpose: a host provides `createContext(record)`, and the
- * runtime owns setup, cleanups, listeners and dispose. Controllers are either
- * a function `(args, ctx) => result` or an object with `setup(args, ctx)`.
+ * runtime owns setup, cleanups, listeners and dispose. A controller is a
+ * function `(args, ctx) => result`.
  */
 
 const noop = () => {};
 
 /** @param {unknown} value @returns {boolean} */
 function isController(value) {
-  if (typeof value === 'function') return true;
-  return value != null
-    && typeof value === 'object'
-    && typeof value.setup === 'function';
+  return typeof value === 'function';
 }
 
 function reportError(onError, phase, controller, error) {
@@ -91,11 +88,9 @@ export function createControllerRuntime(options = {}) {
       }
     }
 
-    const disposers = [record.resultDispose, record.definitionDispose];
-    for (const dispose of disposers) {
-      if (typeof dispose !== 'function') continue;
+    if (typeof record.resultDispose === 'function') {
       try {
-        dispose();
+        record.resultDispose();
       } catch (error) {
         reportError(onError, 'dispose', record.controller, error);
       }
@@ -110,7 +105,6 @@ export function createControllerRuntime(options = {}) {
     const record = records.find((item) =>
       item === target
       || item.controller === target
-      || item.instance === target
       || item.result === target
     );
     if (!record) return false;
@@ -121,22 +115,15 @@ export function createControllerRuntime(options = {}) {
   /** @param {unknown} controller @param {object} [args] @returns {unknown} */
   function add(controller, args) {
     if (!isController(controller)) {
-      throw new TypeError(
-        'addController() expects a function or an object with a setup() method'
-      );
+      throw new TypeError('addController() expects a function');
     }
 
-    const isObject = typeof controller === 'object';
-    // Own state per registration; methods and defaults stay on the definition.
-    const instance = isObject ? Object.create(controller) : undefined;
     const controllerArgs = createArgs(args);
 
     const record = {
       controller,
-      instance,
       result: undefined,
       resultDispose: null,
-      definitionDispose: null,
       cleanups: [],
       listeners: [],
       disposed: false,
@@ -184,9 +171,7 @@ export function createControllerRuntime(options = {}) {
 
     let result;
     try {
-      result = isObject
-        ? instance.setup(controllerArgs, context)
-        : controller(controllerArgs, context);
+      result = controller(controllerArgs, context);
     } catch (error) {
       disposeRecord(record);
       throw error;
@@ -198,10 +183,6 @@ export function createControllerRuntime(options = {}) {
       record.resultDispose = result;
     } else if (result != null && typeof result === 'object' && typeof result.dispose === 'function') {
       record.resultDispose = () => result.dispose();
-    }
-
-    if (isObject && typeof instance.dispose === 'function' && result !== instance) {
-      record.definitionDispose = () => instance.dispose();
     }
 
     return result;
@@ -223,9 +204,7 @@ export function createControllerRuntime(options = {}) {
 /** Identity helper for types and declarative definitions. */
 export function defineController(controller) {
   if (!isController(controller)) {
-    throw new TypeError(
-      'defineController() expects a function or an object with a setup() method'
-    );
+    throw new TypeError('defineController() expects a function');
   }
   return controller;
 }

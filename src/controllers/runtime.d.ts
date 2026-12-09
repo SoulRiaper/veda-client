@@ -39,12 +39,10 @@ export interface ControllerContext<Props = Record<string, any>, Model = any> {
   ): EventListenerOrEventListenerObject;
 }
 
-export interface ControllerInstance {
-  dispose?(): void;
-  [key: string]: any;
-}
-
-export type ControllerResult = void | ControllerCleanup | ControllerInstance;
+export type ControllerResult =
+  | void
+  | ControllerCleanup
+  | {dispose?(): void; [key: string]: any};
 
 export type ControllerSetup<
   A = ControllerArgs,
@@ -52,39 +50,22 @@ export type ControllerSetup<
   C extends ControllerContext = ControllerContext
 > = (args: A, ctx: C) => R;
 
-export interface ControllerDefinition<
-  A = ControllerArgs,
-  R = ControllerResult,
-  C extends ControllerContext = ControllerContext
-> {
-  setup(args: A, ctx: C): R;
-  dispose?(): void;
-  [key: string]: any;
-}
-
 export type Controller<
   A = ControllerArgs,
   R = ControllerResult,
   C extends ControllerContext = ControllerContext
-> = ControllerSetup<A, R, C> | ControllerDefinition<A, R, C>;
+> = ControllerSetup<A, R, C>;
 
 export type ControllerReturn<T> =
-  T extends (...args: any[]) => infer R
-    ? R
-    : T extends { setup(...args: any[]): infer R }
-      ? R
-      : ControllerResult;
+  T extends (...args: any[]) => infer R ? R : ControllerResult;
 
 export type ControllerArgsOf<T> =
   T extends (args: infer A, ctx: any) => any
     ? ControllerArgsInput<A>
-    : T extends { setup(args: infer A, ctx: any): any }
-      ? ControllerArgsInput<A>
-      : ControllerArgs;
+    : ControllerArgs;
 
 interface ControllerRecord {
   readonly controller: Controller<any, any, any>;
-  readonly instance: ControllerInstance | undefined;
   readonly result: unknown;
   readonly disposed: boolean;
 }

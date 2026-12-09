@@ -45,8 +45,6 @@ export type {
   ControllerArgsOf,
   ControllerCleanup,
   ControllerContext,
-  ControllerDefinition,
-  ControllerInstance,
   ControllerResult,
   ControllerReturn,
   ControllerRuntime,
