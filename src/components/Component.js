@@ -6,8 +6,9 @@ import LoopComponent from './LoopComponent.js';
 import IfComponent from './IfComponent.js';
 import ExpressionParser from './ExpressionParser.js';
 import {effect, untrack} from '../Effect.js';
-import {reactive, toRaw} from '../Reactive.js';
+import {reactive, toRaw, computed} from '../Reactive.js';
 import {createContextProxy} from './contextLookup.js';
+import {createControllerRuntime} from '../controllers/runtime.js';
 
 // ============================================================================
 // CONSTANTS
@@ -182,6 +183,7 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
     #eventListeners = [];
     #isReactive = false;
     #holdsSubscription = false;
+    #controllers = null;
     template;
 
     // ---------- Constructor & Lifecycle ----------
@@ -202,6 +204,9 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
       this.#isReactive = true;
       this.refs = {};
       this.context = createContextProxy(this);
+      this.#controllers = createControllerRuntime({
+        createContext: (record) => this.#createControllerContext(record),
+      });
       this.rendered = new Promise((resolve) => { this.#resolveRendered = resolve; });
     }
 
@@ -227,6 +232,7 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
         }
         await this.populate();
         if (!this.isConnected) return;
+        this.#setupDeclaredControllers();
         const added = this.added();
         if (added instanceof Promise) await added;
         if (!this.isConnected) return;
@@ -243,6 +249,7 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
         if (typeof window !== 'undefined' && window.__VEDA_DEVTOOLS_HOOK__) {
           window.__VEDA_DEVTOOLS_HOOK__.untrackComponent(this);
         }
+        this.#controllers.disposeAll();
         this.#cleanupEffects();
         this.#cleanupEventListeners();
         if (this.#holdsSubscription) {
@@ -282,6 +289,34 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
         node.removeEventListener(eventName, handler);
       });
       this.#eventListeners = [];
+    }
+
+    // ---------- Controller host adapter ----------
+    // Explicit binding points only; `state` is deliberately not exposed.
+    #createControllerContext(record) {
+      const component = this;
+      return {
+        element: this,
+        get props() { return component.props ?? {}; },
+        get model() { return component.state?.model; },
+        get refs() { return component.refs; },
+        get context() { return component.context; },
+        get isConnected() { return component.isConnected; },
+        effect: (fn, options) => this.effect(fn, options),
+        watch: (getter, callback, watchOptions) => this.watch(getter, callback, watchOptions),
+        computed: (getter, options) => {
+          const value = computed(getter, options);
+          record.onCleanup(value.dispose);
+          return value;
+        },
+      };
+    }
+
+    #setupDeclaredControllers() {
+      const declared = this.constructor.controllers;
+      if (!declared) return;
+      const controllers = Array.isArray(declared) ? declared : [declared];
+      for (const controller of controllers) this.addController(controller);
     }
 
     // ---------- Lifecycle Hooks (override in subclass) ----------
@@ -846,8 +881,8 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
     // PUBLIC API - Reactivity helpers
     // ========================================================================
 
-    effect(fn) {
-      const cleanup = effect(fn, { component: this });
+    effect(fn, options = {}) {
+      const cleanup = effect(fn, { ...options, component: this });
       this.#effects.push(cleanup);
       return cleanup;
     }
@@ -869,6 +904,33 @@ export default function Component (ElementClass = HTMLElement, ModelClass = Mode
           oldValue = newValue;
         }
       }, { ...options, component: this });
+      this.#effects.push(cleanup);
+      return cleanup;
+    }
+
+    /**
+     * Register a controller: a function `(args, ctx) => result` or an object
+     * with `setup(args, ctx)`. Controllers are disposed on disconnect.
+     * Declare reusable ones with `static controllers = [...]`.
+     */
+    addController(controller, args) {
+      return this.#controllers.add(controller, args);
+    }
+
+    /** Dispose a controller added via addController(). */
+    removeController(controller) {
+      return this.#controllers.remove(controller);
+    }
+
+    /** Run `fn` on disconnect; the returned function removes it early. */
+    addCleanup(fn) {
+      if (typeof fn !== 'function') return () => {};
+      let done = false;
+      const cleanup = () => {
+        if (done) return;
+        done = true;
+        fn();
+      };
       this.#effects.push(cleanup);
       return cleanup;
     }

@@ -16,12 +16,19 @@ export type Reactive<T> = T;
  */
 export function reactive<T extends object>(target: T, options?: ReactiveOptions): T;
 
-/**
- * Creates a computed property that automatically tracks dependencies
- */
-export function computed<T>(getter: () => T): {
+export interface Computed<T> {
   readonly value: T;
-};
+  readonly version: number;
+  dispose(): void;
+}
+
+/**
+ * Creates a computed value that automatically tracks dependencies.
+ */
+export function computed<T>(
+  getter: () => T,
+  options?: {equals?: (a: T, b: T) => boolean}
+): Computed<T>;
 
 /**
  * Creates an effect that automatically tracks dependencies and re-runs when they change

@@ -139,40 +139,47 @@ export function reactive(target, options = {}) {
 }
 
 /**
- * Creates a computed property that automatically tracks dependencies
+ * Creates a computed value that automatically tracks dependencies.
+ *
+ * The getter runs in a `computed: true` effect. Consumers subscribe to a
+ * version cell instead of the internal effect result, so nested computeds do
+ * not self-trigger and converge in one flush.
+ *
  * @param {Function} getter - The getter function
- * @returns {Object} - Object with value getter
+ * @param {{equals?: (a: any, b: any) => boolean}} [options]
+ * @returns {{value: any, version: number, dispose: () => void}}
  */
-export function computed(getter) {
-  let value;
-  let dirty = true;
+export function computed(getter, options = {}) {
+  if (typeof getter !== 'function') {
+    throw new TypeError('computed: getter must be a function');
+  }
 
-  const computed = {
+  const equals = options.equals ?? Object.is;
+  const cell = reactive({value: undefined, version: 0});
+  let initialised = false;
+
+  const stop = effect(() => {
+    const next = getter();
+    if (!initialised || !equals(next, cell.value)) {
+      initialised = true;
+      cell.value = next;
+      cell.version++;
+    }
+  }, {computed: true, name: getter.name || 'computed'});
+
+  const result = {
     get value() {
-      if (dirty) {
-        value = getter();
-        dirty = false;
-      }
-      track(this, 'value');
-      return value;
-    }
+      // Subscribe first: value and version are written in the same flush.
+      void cell.version;
+      return cell.value;
+    },
+    get version() {
+      return cell.version;
+    },
+    dispose: stop,
   };
-
-  effect(() => {
-    void computed.value;
-  }, {
-    lazy: false,
-    computed: true,
-    name: getter.name || 'computed',
-    scheduler: () => {
-      if (!dirty) {
-        dirty = true;
-        trigger(computed, 'value');
-      }
-    }
-  });
-
-  return computed;
+  Object.defineProperty(result, '__isComputed', {value: true});
+  return result;
 }
 
 /**
